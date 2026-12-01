@@ -1,0 +1,112 @@
+# Sim Lab · Smooth Inputs Trainer
+
+Live: <https://jxf-simlab.app/>
+
+> 中文说明见 [README.md](README.md). The app defaults to English; switch with the **EN / 中文** toggle in the top bar (remembered in your browser).
+
+Like a rhythm game or an aim trainer, but for **brake / throttle / steering** smoothness.
+There is no driving physics: a target curve as smooth as a top iRacing driver's telemetry scrolls across the screen and you follow it with your wheel and pedals to build muscle memory.
+
+Pure static web page (HTML/CSS/JS) — no backend, no build step, nothing to install.
+
+---
+
+## 1. Running locally
+
+**Option A: double-click** `index.html` and open it in **Chrome or Edge**.
+
+**Option B: tiny local server (recommended, most reliable)**
+```bash
+cd smooth-trainer
+python -m http.server 8000
+```
+Then open <http://localhost:8000> in Chrome / Edge.
+
+> Chrome / Edge on Windows recommended. Firefox supports the Gamepad API too, but some wheels map axes differently.
+
+---
+
+## 2. Binding your wheel and pedals
+
+1. On your first visit the **Bindings** window opens automatically (reopen it any time with **🎮 Bindings** in the top bar). It shows a 5-step guide. Click **Use mouse/keyboard for now** to skip. If you start a drill that needs a channel that isn't bound yet, the window opens instead of the drill.
+2. **Press any button on the wheel (or move a pedal) first.** For privacy reasons the browser doesn't expose a device until it has seen an input. When your device appears under "Raw Gamepad Axes" on the right, it's connected.
+3. For each channel (brake / throttle / steering):
+   - Click **Detect**, then press the pedal **all the way** (for steering, turn the wheel **fully to one side**). It finishes after 4 s (or click **Done**). The app picks the axis that moved the most and records the start as "released" and the max as "pressed".
+   - Fine-tune if needed: release the pedal and click **Set released**, press fully and click **Set fully pressed**. Wheel: centre it and click **Set center**, then **Set full left / Set full right**.
+   - **Invert**: tick it if the trace moves the wrong way.
+   - **Deadzone**: add 2–5% if the released pedal drifts a little.
+   - **Steering scale**: enter your wheel's total rotation (**Wheel range**, e.g. 900°) and **Target full lock** (e.g. 90°). Turning the wheel ±90° then counts as 100% on the chart. GT3 is typically ±90–120°; road cars in hairpins can use more.
+4. Bindings are saved in the browser's `localStorage` and loaded automatically next time.
+
+**No hardware? You can still try it** — mouse/keyboard is the default:
+- Brake = mouse up/down (higher = more) or hold `S`/`↓`
+- Throttle = hold `W`/`↑` (ramps up, falls back when released)
+- Steering = mouse left/right, or `A`/`D`
+
+---
+
+## 3. Practice
+
+Three progressive modes, each with exercises of increasing complexity (●○○○○):
+
+| Mode | Contents |
+|---|---|
+| **A · Brake only** | Peak 90% + linear release, exponential trail release, threshold hold, light 30% brushes, varying release durations, two-stage release, random brake zones |
+| **B · Brake + Steering (trail braking)** | Basic trail braking, hairpin long trail, fast sweeper light trail, late apex with steering add, random |
+| **C · Full corner** | Lift → brake → trail in → maintenance throttle at apex → feed throttle while unwinding; hairpin exit, fast corners lift/brush, esses rhythm, random lap |
+
+- The target curve scrolls right-to-left toward the yellow **NOW** line. The coloured area is the **tolerance band**; your input is the coloured trail behind.
+- **Start**: click **Start**, press `Space`/`Enter`, or just **press the brake past 60%** (or any wheel button).
+- **Esc** pauses / resumes; while paused, `R` restarts and `Q` quits.
+- **Difficulty** changes curve speed, tolerance band width and suggested look-ahead.
+- **Look-ahead**: how far into the future you can see.
+- **Blind**: hides the upcoming target; it only appears after passing the NOW line — tests whether you really memorised the shape and rhythm (advanced).
+- "Random" exercises generate new corners each time (the results page shows the seed; Retry uses a new seed).
+
+## 4. Scoring
+
+Total = **Smoothness 55% + Accuracy 45%** (smoothness is the point).
+
+- **Accuracy**: RMS error + percentage of time inside the tolerance band.
+- **Smoothness**:
+  - **Bad reversals**: while the target moves monotonically (e.g. steadily releasing the brake), your input changes direction (release, re-apply). Each target turning point allows one matching turn; the rest are extra corrections, marked with red dots on the replay chart.
+  - **Jerk ratio**: RMS of the second derivative of your input ("foot/hand acceleration") vs. the target's. 1 = as smooth as the target.
+  - Smoothness is gated by accuracy: not moving at all has no jitter, but won't score well.
+- Grades: S ≥ 92 · A ≥ 85 · B ≥ 75 · C ≥ 62 · D ≥ 50 · F.
+- The results page has a "Target vs Actual" replay; zoom into each corner (#1, #2 …).
+- Best score per exercise × difficulty and the last 200 runs are stored in your browser (**History**).
+
+---
+
+## 5. Hosting
+
+It's all static files, so any static host works. Friends open the link → bind their own devices → practise. **No accounts, no server.**
+The Gamepad API needs **HTTPS** (or localhost). Current deployment: AWS S3 + CloudFront (see `/workspace/smooth-trainer-deploy/` on the build box).
+Leaderboards / accounts / cross-device sync would need a small backend later; for now everything stays in each browser's localStorage.
+
+---
+
+## 6. Known issues / tips
+
+- **Press a button first**: Chrome/Edge return an empty `navigator.getGamepads()` until the device sends an input.
+- **Some axes read 0 until first moved**: a released pedal may show 0 instead of ±1 until you move it. Press each pedal once before calibrating.
+- **Combined pedals**: some Logitech pedals (G27/G29 older drivers) put throttle and brake on one axis in "combined pedals" mode — turn that off in G HUB / the driver.
+- **Axis mapping differs by brand** (Fanatec / Moza / Simucube / Logitech / Thrustmaster; standalone pedals are usually a separate USB device), so use Detect instead of fixed axis numbers. Re-detect if the device ID changes (e.g. different USB port).
+- Browser gamepad polling follows the display refresh rate (usually 60–144 Hz): plenty for smoothness practice, but not 1000 Hz telemetry.
+- No force feedback (browsers can't drive FFB), so the wheel centre feels lighter than in-game.
+- The `?fast=3` URL parameter speeds up time (automated testing only).
+
+## File layout
+
+```
+index.html        page
+style.css         styles (dark, 1080p – 3440x1440)
+js/util.js        helpers, localStorage, RNG
+js/i18n.js        language dictionary (en + zh) and EN/中文 toggle
+js/input.js       gamepad binding / auto-detect / calibration / mouse+keyboard fallback
+js/curves.js      target curve engine (keyframes + cosine/exponential easing + Gaussian smoothing)
+js/exercises.js   exercise library and random corner generators
+js/scoring.js     scoring (RMS, time in band, bad reversals, jerk)
+js/render.js      canvas drawing (practice view, replay chart, card previews)
+js/app.js         UI logic and practice state machine
+```

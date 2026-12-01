@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sim Lab</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="brand">Sim <span>Lab</span> <small data-i18n="brand.sub"></small></div>
+  <nav>
+    <button data-nav="home" class="nav active" data-i18n="nav.home"></button>
+    <button data-nav="history" class="nav" data-i18n="nav.history"></button>
+  </nav>
+  <div id="devstatus" class="devstatus"></div>
+  <button id="open-bind" class="ghost bindbtn">🎮 <span data-i18n="nav.bind"></span></button>
+  <div class="langsw" role="group" aria-label="Language"><button data-lang="en">EN</button><button data-lang="zh">中文</button></div>
+</header>
+
+<!-- HOME / exercise picker -->
+<section id="view-home" class="view active">
+  <div class="settings-bar">
+    <label><span data-i18n="set.diff"></span>
+      <select id="set-diff">
+        <option value="easy" data-i18n="diff.easy"></option>
+        <option value="normal" selected data-i18n="diff.normal"></option>
+        <option value="hard" data-i18n="diff.hard"></option>
+        <option value="pro" data-i18n="diff.pro"></option>
+      </select>
+    </label>
+    <label><span data-i18n="set.look"></span> <input id="set-look" type="range" min="0.8" max="5" step="0.1" value="2.5"> <span id="set-look-v">2.5s</span></label>
+    <label class="chk"><input id="set-blind" type="checkbox"> <span data-i18n="set.blind"></span></label>
+    <label class="chk"><input id="set-pedalstart" type="checkbox" checked> <span data-i18n="set.pedalstart"></span></label>
+  </div>
+  <p class="diffnote" id="diffnote"></p>
+  <div id="modes"></div>
+</section>
+
+<!-- HISTORY -->
+<section id="view-history" class="view">
+  <h2 data-i18n="hist.best.h"></h2>
+  <div id="best-table"></div>
+  <h2 data-i18n="hist.recent.h"></h2>
+  <div id="recent-table"></div>
+  <button id="hist-clear" class="ghost danger" data-i18n="hist.clear"></button>
+</section>
+
+<!-- PRACTICE -->
+<section id="view-practice" class="view">
+  <div class="practice-head">
+    <div><b id="pr-title"></b> <span id="pr-sub" class="muted"></span></div>
+    <div class="pr-stats" id="pr-stats"></div>
+    <div><button id="pr-back" class="ghost" data-i18n="pr.back"></button></div>
+  </div>
+  <div class="canvas-wrap"><canvas id="pr-canvas"></canvas>
+    <div id="pr-overlay" class="overlay"></div>
+  </div>
+</section>
+
+<!-- RESULTS -->
+<section id="view-results" class="view">
+  <div class="res-head">
+    <div class="grade" id="res-grade">A</div>
+    <div>
+      <div class="res-score"><span id="res-score">0</span><small>/100</small> <span id="res-pb"></span></div>
+      <div id="res-title" class="muted"></div>
+      <div id="res-tip" class="tip"></div>
+    </div>
+    <div class="res-actions">
+      <button id="res-retry" data-i18n="res.retry"></button>
+      <button id="res-next" class="ghost" data-i18n="res.next"></button>
+      <button id="res-home" class="ghost" data-i18n="res.home"></button>
+    </div>
+  </div>
+  <div id="res-lanes" class="res-lanes"></div>
+  <div class="res-chart-head">
+    <span data-i18n="res.chart"></span>
+    <span id="res-reps"></span>
+    <span class="legend"><i class="lg-t"></i><span data-i18n="leg.target"></span> <i class="lg-u"></i><span data-i18n="leg.you"></span> <i class="lg-r"></i><span data-i18n="leg.bad"></span></span>
+  </div>
+  <div class="canvas-wrap res"><canvas id="res-canvas"></canvas></div>
+</section>
+
+<!-- BINDINGS MODAL -->
+<div id="bind-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="bind-title">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2 id="bind-title" data-i18n="bind.h"></h2>
+      <div class="modal-tools"><div class="langsw" role="group" aria-label="Language"><button data-lang="en">EN</button><button data-lang="zh">中文</button></div>
+<button id="bind-close" class="ghost small" aria-label="Close">✕</button></div>
+    </div>
+    <div id="bind-need" class="bind-need hidden"></div>
+    <ol id="bind-steps" class="bind-steps"></ol>
+    <div class="bind-grid">
+      <div class="bind-left">
+        <p class="hint" data-i18n-html="bind.hint"></p>
+        <div id="bind-rows"></div>
+      </div>
+      <div class="bind-right">
+        <h3 data-i18n="bind.raw.h"></h3>
+        <div id="rawpanel"></div>
+        <div class="fallback-help">
+          <h3 data-i18n="bind.fb.h"></h3>
+          <ul>
+            <li data-i18n-html="bind.fb.mouseY"></li>
+            <li data-i18n-html="bind.fb.mouseX"></li>
+            <li data-i18n-html="bind.fb.keys"></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button id="bind-reset" class="ghost" data-i18n="bind.skip"></button>
+      <span class="muted" data-i18n="bind.saved"></span>
+      <button id="bind-done" data-i18n="bind.finish"></button>
+    </div>
+  </div>
+</div>
+
+<script src="js/util.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/input.js"></script>
+<script src="js/curves.js"></script>
+<script src="js/exercises.js"></script>
+<script src="js/scoring.js"></script>
+<script src="js/render.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
