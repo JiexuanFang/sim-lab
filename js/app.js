@@ -1,53 +1,95 @@
-/* App controller: navigation, menus, bindings UI, practice state machine, results, history. */
+/* App controller: navigation, drill list, bindings UI, practice state machine, results, history, mobile landing. */
 (function () {
   const ST = window.ST;
   const { $, $$, el, Input, store, t: T } = ST;
   const params = new URLSearchParams(location.search);
   const FAST = Math.max(0.1, Math.min(20, parseFloat(params.get('fast')) || 1)); // test hook: sim-time multiplier
+  const NARROW = window.matchMedia('(max-width: 760px)').matches;
 
   const settings = Object.assign({ diff: 'normal', look: 2.5, blind: false, pedalStart: true }, store.get('settings', {}));
   const saveSettings = () => store.set('settings', settings);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const exId = (ex) => ex.id.toUpperCase();
+  const exById = (id) => ST.EXERCISES.find((e) => e.id === id);
 
   /* ---------------- navigation ---------------- */
   let view = 'home';
   function show(v) {
     view = v;
     $$('.view').forEach((s) => s.classList.toggle('active', s.id === 'view-' + v));
-    $$('.nav').forEach((b) => b.classList.toggle('active', b.dataset.nav === v || (v === 'practice' || v === 'results') && b.dataset.nav === 'home'));
+    document.body.dataset.view = v;
+    if (document.activeElement && document.activeElement !== document.body && !document.activeElement.closest('.view.active, #topbar, .modal')) document.activeElement.blur();
+    $$('.nav').forEach((b) => b.classList.toggle('active', b.dataset.nav === v));
     if (v === 'home') renderHome();
     if (v === 'history') renderHistory();
+    if (v === 'landing') startDemo();
+    window.scrollTo(0, 0);
   }
   $$('.nav').forEach((b) => b.addEventListener('click', () => { if (P.phase === 'running' || P.phase === 'countdown') return; P.phase = 'idle'; show(b.dataset.nav); }));
+  const goBrand = () => { if (P.phase === 'running' || P.phase === 'countdown') return; P.phase = 'idle'; show(NARROW ? 'landing' : 'home'); };
+  $('#brand').addEventListener('click', goBrand);
+  $('#res-brand').addEventListener('click', goBrand);
 
   /* ---------------- home ---------------- */
   function bestKey(ex, diff) { return ex.id + '|' + diff; }
+  function suggestions() {
+    const hist = store.get('history', []), best = store.get('best', {});
+    const list = ST.EXERCISES;
+    if (hist.length && exById(hist[0].id)) {
+      const last = exById(hist[0].id), i = list.indexOf(last);
+      let nx = null;
+      for (let k = 1; k <= list.length; k++) { const c = list[(i + k) % list.length]; if (!best[bestKey(c, settings.diff)]) { nx = c; break; } }
+      if (!nx) nx = list[(i + 1) % list.length];
+      return [{ kind: 'continue', ex: last, last: hist[0] }, { kind: 'next', ex: nx }];
+    }
+    return [{ kind: 'start', ex: list[0] }, { kind: 'then', ex: list.find((e) => e.mode === 'trail') }];
+  }
   function renderHome() {
-    $('#set-diff').value = settings.diff;
+    $$('#set-diff button').forEach((b) => { b.classList.toggle('sel', b.dataset.diff === settings.diff); b.setAttribute('aria-pressed', b.dataset.diff === settings.diff); });
     $('#set-look').value = settings.look; $('#set-look-v').textContent = (+settings.look).toFixed(1) + 's';
     $('#set-blind').checked = settings.blind; $('#set-pedalstart').checked = settings.pedalStart;
     const D = ST.DIFF[settings.diff];
     $('#diffnote').textContent = T('home.diffnote', { tol: Math.round(D.tol * 100), speed: (1 / D.ts).toFixed(2), look: D.look });
     const best = store.get('best', {});
+    const runs = {};
+    for (const h of store.get('history', [])) if (h.diff === settings.diff) runs[h.id] = (runs[h.id] || 0) + 1;
+    // continue / next
+    const cont = $('#home-continue'); cont.innerHTML = '';
+    suggestions().forEach((sg, i) => {
+      const b = best[bestKey(sg.ex, settings.diff)];
+      const meta = sg.kind === 'continue'
+        ? [T('home.last', { s: sg.last.score.toFixed(1) }), b ? T('home.bestv', { s: b.score.toFixed(1) }) : ''].filter(Boolean).join(' · ')
+        : (b ? T('home.bestv', { s: b.score.toFixed(1) }) : T('home.untried'));
+      const it = el('button', { class: 'ci' + (i === 0 ? ' first' : ''), 'data-ex': sg.ex.id },
+        `<span class="k">${T('home.' + sg.kind)}</span><span class="cn"><b class="num">${exId(sg.ex)}</b> ${esc(ST.exName(sg.ex))}</span><span class="cm">${meta}</span>${i === 0 ? `<span class="go">${T('home.go')}<kbd>Enter</kbd></span>` : ''}`);
+      it.addEventListener('click', () => startExercise(sg.ex.id));
+      cont.appendChild(it);
+    });
+    // drill table
     const host = $('#modes'); host.innerHTML = '';
     for (const m of ST.MODES) {
       const sec = el('div', { class: 'mode' });
-      sec.appendChild(el('h2', null, `${T('mode.' + m.id + '.name')} <small>${T('mode.' + m.id + '.desc')}</small>`));
-      const cards = el('div', { class: 'cards' });
+      sec.appendChild(el('div', { class: 'mh' }, `<h2>${T('mode.' + m.id + '.name')}</h2><span>${T('mode.' + m.id + '.desc')}</span>`));
+      const tb = el('div', { class: 'drills', role: 'list' });
       for (const ex of ST.EXERCISES.filter((e) => e.mode === m.id)) {
         const b = best[bestKey(ex, settings.diff)];
-        const c = el('div', { class: 'card', 'data-ex': ex.id });
-        c.innerHTML = `<div class="t">${ST.exName(ex)}</div><div class="d">${ST.exDesc(ex)}</div><canvas></canvas>
-          <div class="meta"><span class="lv">${'●'.repeat(ex.lv)}${'○'.repeat(5 - ex.lv)}</span>
-          <span class="lanes-tag">${ex.lanes.map((l) => `<i style="background:${ST.LANES[l].color}"></i>`).join('')}${ex.random ? T('card.random') : ''}</span>
-          <span class="best">${b ? T('card.best', { s: b.score.toFixed(0), g: b.grade }) : T('card.untried')}</span></div>`;
-        c.addEventListener('click', () => startExercise(ex.id));
-        cards.appendChild(c);
-        requestAnimationFrame(() => ST.drawPreview(c.querySelector('canvas'), ST.buildExercise(ex, settings.diff, 7)));
+        const r = el('div', { class: 'drow', 'data-ex': ex.id, role: 'button', tabindex: '0', title: ST.exDesc(ex) });
+        r.innerHTML = `<span class="id num">${exId(ex)}</span>
+          <span class="nm"><b>${esc(ST.exName(ex))}${ex.random ? ` <em>${T('card.random')}</em>` : ''}</b><small>${esc(ST.exDesc(ex))}</small></span>
+          <canvas class="pv" aria-hidden="true"></canvas>
+          <span class="lv num" aria-label="${T('th.level')} ${ex.lv}/5">L${ex.lv}</span>
+          <span class="ch">${ex.lanes.map((l) => `<i style="color:var(--c-${l})" title="${ST.laneName(l)}">${T('lane.s.' + l)}</i>`).join('')}</span>
+          <span class="runs num">${runs[ex.id] ? '×' + runs[ex.id] : ''}</span>
+          <span class="best num">${b ? `${b.score.toFixed(1)} <i>${b.grade}</i>` : '<span class="muted">—</span>'}</span>`;
+        r.addEventListener('click', () => startExercise(ex.id));
+        r.addEventListener('keydown', (e) => { if (view === 'home' && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); e.stopPropagation(); startExercise(ex.id); } });
+        tb.appendChild(r);
+        requestAnimationFrame(() => ST.drawPreview(r.querySelector('canvas'), ST.buildExercise(ex, settings.diff, 7)));
       }
-      sec.appendChild(cards); host.appendChild(sec);
+      sec.appendChild(tb); host.appendChild(sec);
     }
   }
-  $('#set-diff').addEventListener('change', (e) => { settings.diff = e.target.value; settings.look = ST.DIFF[settings.diff].look; saveSettings(); renderHome(); });
+  $$('#set-diff button').forEach((b) => b.addEventListener('click', () => { settings.diff = b.dataset.diff; settings.look = ST.DIFF[settings.diff].look; saveSettings(); renderHome(); }));
   $('#set-look').addEventListener('input', (e) => { settings.look = +e.target.value; $('#set-look-v').textContent = settings.look.toFixed(1) + 's'; saveSettings(); });
   $('#set-blind').addEventListener('change', (e) => { settings.blind = e.target.checked; saveSettings(); });
   $('#set-pedalstart').addEventListener('change', (e) => { settings.pedalStart = e.target.checked; saveSettings(); });
@@ -62,7 +104,6 @@
     for (const lane of ['brake', 'throttle', 'steer']) {
       const b = Input.bindings[lane], info = ST.LANES[lane];
       const row = el('div', { class: 'brow', 'data-lane': lane });
-      row.style.borderLeft = `4px solid ${info.color}`;
       const srcSel = `<select class="src-sel">${SRC_OPTS[lane].map((s) => `<option value="${s}" ${b.source === s ? 'selected' : ''}>${SRC_LBL(s)}</option>`).join('')}</select>`;
       const desc = b.source === 'gamepad' ? (b.index != null ? `${b.kind === 'axis' ? 'Axis' : 'Button'} ${b.index} · ${(b.gpId || '').slice(0, 48)}` : T('bind.unbound')) : '';
       let opts = '';
@@ -85,10 +126,10 @@
       } else if (b.source === 'keys') {
         opts = `<span class="muted">${T('keys.' + lane)}</span>`;
       } else opts = `<span class="muted">${T(b.source === 'mouseY' ? 'mouse.y' : 'mouse.x')}</span>`;
-      row.innerHTML = `<div class="top"><span class="name" style="color:${info.color}">${ST.laneName(lane)}</span>${srcSel}
-          <button class="small detect">${T('bind.detect')}</button><span class="src">${desc}</span></div>
+      row.innerHTML = `<div class="top"><span class="name" style="color:var(--c-${lane})">${ST.laneName(lane)}</span>${srcSel}
+          <button class="small ghost detect">${T('bind.detect')}</button><span class="src">${desc}</span></div>
         <div class="opts">${opts}</div>
-        <div class="meter">${info.signed ? '<div class="mid"></div>' : ''}<div class="fill" style="background:${info.color}"></div><div class="val"></div></div>`;
+        <div class="meter">${info.signed ? '<div class="mid"></div>' : ''}<div class="fill" style="background:var(--c-${lane})"></div><div class="val"></div></div>`;
       row.querySelector('.src-sel').addEventListener('change', (e) => { b.source = e.target.value; Input.save(); renderBindRows(); });
       row.querySelector('.detect').addEventListener('click', () => toggleDetect(lane, row));
       row.querySelectorAll('.cal').forEach((btn) => btn.addEventListener('click', () => {
@@ -118,7 +159,7 @@
     renderBindRows();
     if (lane) {
       const row = $(`.brow[data-lane="${lane}"]`);
-      row.querySelector('.src').innerHTML = r ? `<span style="color:var(--good)">${T('detect.ok', { r })}</span>` : `<span class="detecting">${T('detect.fail')}</span>`;
+      row.querySelector('.src').innerHTML = r ? `<span class="okc">${T('detect.ok', { r })}</span>` : `<span class="detecting">${T('detect.fail')}</span>`;
     }
   }
   /* ---------------- bindings modal ---------------- */
@@ -199,7 +240,7 @@
   function setOverlay(html) { if (!html) { overlay.classList.add('hidden'); overlay.innerHTML = ''; } else { overlay.classList.remove('hidden'); overlay.innerHTML = html; } }
 
   function startExercise(id, keepSeed) {
-    const ex = ST.EXERCISES.find((e) => e.id === id); if (!ex) return;
+    const ex = exById(id); if (!ex) return;
     const missing = ex.lanes.filter((l) => !isBound(l));
     if (missing.length) { P.needLanes = missing; openBindings(missing); return; }
     P.ex = ex; P.diff = settings.diff;
@@ -207,28 +248,35 @@
     P.track = ST.buildExercise(ex, P.diff, P.seed);
     P.look = settings.look; P.blind = settings.blind;
     P.t = -3; P.rec = { t: [], brake: [], throttle: [], steer: [] };
+    P.repLive = P.track.reps.map(() => ({ n: 0, inside: 0 }));
     P.phase = 'ready'; P.armed = false;
+    statAcc = { n: 0, inside: 0 };
     show('practice');
     renderPracticeText();
+    updateLiveStats(true);
+  }
+  function setLine(ex, diff, blind, track) {
+    return { title: `${exId(ex)} · ${ST.exName(ex)}`, diff: ST.diffName(diff) + (blind ? T('pr.blind') : ''), sub: `±${Math.round(track.tol * 100)}% · ${P.look.toFixed(1)}s` + (ex.random ? ` · #${P.seed % 10000}` : '') };
   }
   function renderPracticeText() {
     const ex = P.ex; if (!ex) return;
-    $('#pr-title').textContent = ST.exName(ex);
-    $('#pr-sub').textContent = T('pr.sub', { diff: ST.diffName(P.diff), tol: Math.round(P.track.tol * 100), look: P.look.toFixed(1) }) + (P.blind ? T('pr.blind') : '') + (ex.random ? ' · seed ' + P.seed : '');
+    const s = setLine(ex, P.diff, P.blind, P.track);
+    $('#pr-title').textContent = s.title; $('#pr-diff').textContent = s.diff; $('#pr-sub').textContent = s.sub;
     if (P.phase === 'ready') {
-      setOverlay(`<div class="msg">${ST.exDesc(ex)}</div>
-        <div class="sub">${settings.pedalStart ? T('pr.startPedal') : ''}${T('pr.startKeys')}</div>
-        <button id="pr-go">${T('pr.start')}</button>`);
+      setOverlay(`<div class="card"><div class="k">${exId(ex)}</div><div class="msg">${esc(ST.exName(ex))}</div><p class="sub">${esc(ST.exDesc(ex))}</p>
+        <p class="keys">${settings.pedalStart ? T('pr.startPedal') : ''}${T('pr.startKeys')}</p>
+        <button id="pr-go" class="primary">${T('pr.start')}</button></div>`);
       $('#pr-go').addEventListener('click', beginCountdown);
     } else if (P.phase === 'paused') pauseOverlay();
+    updateLiveStats(true);
   }
   function beginCountdown() { if (P.phase !== 'ready') return; P.phase = 'countdown'; P.t = -3; setOverlay(null); }
-  function pause() { if (P.phase !== 'running' && P.phase !== 'countdown') return; P.prevPhase = P.phase; P.phase = 'paused';
-    pauseOverlay(); }
+  function pause() { if (P.phase !== 'running' && P.phase !== 'countdown') return; P.prevPhase = P.phase; P.phase = 'paused'; pauseOverlay(); }
   function pauseOverlay() {
-    setOverlay(`<div class="big">II</div><div class="msg">${T('pause.title')}</div><div class="sub">${T('pause.keys')}</div>
-      <div><button id="pz-res">${T('pause.resume')}</button> <button id="pz-rst" class="ghost">${T('pause.restart')}</button> <button id="pz-q" class="ghost">${T('pause.quit')}</button></div>`);
-    $('#pz-res').onclick = resume; $('#pz-rst').onclick = () => startExercise(P.ex.id, true); $('#pz-q').onclick = quit; }
+    setOverlay(`<div class="card"><div class="big">II</div><div class="msg">${T('pause.title')}</div><p class="keys">${T('pause.keys')}</p>
+      <div class="acts strip"><button id="pz-res" class="primary">${T('pause.resume')}</button><button id="pz-rst" class="ghost">${T('pause.restart')}</button><button id="pz-q" class="ghost">${T('pause.quit')}</button></div></div>`);
+    $('#pz-res').onclick = resume; $('#pz-rst').onclick = () => startExercise(P.ex.id, true); $('#pz-q').onclick = quit;
+  }
   function resume() { if (P.phase !== 'paused') return; P.phase = P.prevPhase; setOverlay(null); }
   function quit() { P.phase = 'idle'; setOverlay(null); show('home'); }
   $('#pr-back').addEventListener('click', () => { if (P.phase === 'running' || P.phase === 'countdown') pause(); else quit(); });
@@ -242,9 +290,12 @@
     } else if (view === 'practice' && P.phase === 'ready' && (e.code === 'Space' || e.code === 'Enter')) { beginCountdown(); e.preventDefault(); }
     else if (view === 'practice' && P.phase === 'paused') { if (e.code === 'KeyR') startExercise(P.ex.id, true); if (e.code === 'KeyQ') quit(); }
     else if (view === 'results' && e.code === 'Enter') { startExercise(P.ex.id, false); e.preventDefault(); }
+    else if (view === 'home' && e.code === 'Enter' && (document.activeElement === document.body || !document.activeElement)) { const f = $('#home-continue .ci.first'); if (f) { startExercise(f.dataset.ex); e.preventDefault(); } }
   });
   window.addEventListener('blur', () => { if (P.phase === 'running') pause(); });
 
+  // display-only: is this sample part of the scored region (target active or user off target)?
+  const scoredSample = (lane, tgt, act) => (lane === 'throttle' ? tgt < 0.99 : Math.abs(tgt) > 0.01) || Math.abs(act - tgt) > 0.03;
   function stepPractice(dt) {
     if (P.phase === 'ready' && settings.pedalStart) {
       const b = Input.values.brake;
@@ -255,7 +306,7 @@
       P.t += dt * FAST;
       const n = Math.ceil(-P.t);
       if (P.t >= 0) { P.phase = 'running'; P.t = 0; setOverlay(null); }
-      else setOverlay(`<div class="big">${n}</div><div class="sub">${T('cd.ready')}</div>`);
+      else setOverlay(`<div class="cd"><div class="big num">${n}</div><div class="sub">${T('cd.ready')}</div></div>`);
     }
     if (P.phase === 'running') {
       P.t += dt * FAST;
@@ -266,17 +317,57 @@
     }
     if (view === 'practice') ST.drawPractice($('#pr-canvas'), { track: P.track, t: P.t, look: P.look, blind: P.blind, rec: P.rec, values: Input.values });
   }
-  let statAcc = { n: 0, inside: 0 };
-  function updateLiveStats() {
-    let ins = 0, tot = 0;
-    for (const l of P.track.active) { tot++; if (Math.abs(Input.values[l] - ST.Curves.sample(P.track, l, P.t)) <= P.track.tol) ins++; }
-    if (P.t < 0.05) statAcc = { n: 0, inside: 0 };
-    statAcc.n += tot; statAcc.inside += ins;
-    $('#pr-stats').innerHTML = `<span>${T('stats.time')} <b>${P.t.toFixed(1)}</b>/${P.track.duration.toFixed(0)}s</span><span>${T('stats.inband')} <b>${(100 * statAcc.inside / Math.max(1, statAcc.n)).toFixed(0)}%</b></span>`;
+  let statAcc = { n: 0, inside: 0 }, lastStatHtml = '', lastSecHtml = '';
+  const repIndexAt = (t) => { const reps = P.track.reps; let k = 0; for (let i = 0; i < reps.length; i++) if (t >= reps[i].t0) k = i; return k; };
+  const mmss = (s) => { s = Math.max(0, s); const m = Math.floor(s / 60); return m + ':' + (s - m * 60).toFixed(1).padStart(4, '0'); };
+  function updateLiveStats(force) {
+    const tr = P.track; if (!tr) return;
+    if (P.phase === 'running') {
+      let ins = 0, tot = 0;
+      const k = repIndexAt(P.t), rp = tr.reps[k], inRep = P.t >= rp.t0 && P.t <= rp.t1;
+      for (const l of tr.active) {
+        const tv = ST.Curves.sample(tr, l, P.t), uv = Input.values[l], ok = Math.abs(uv - tv) <= tr.tol;
+        tot++; if (ok) ins++;
+        if (inRep && scoredSample(l, tv, uv)) { P.repLive[k].n++; if (ok) P.repLive[k].inside++; }
+      }
+      if (P.t < 0.05) statAcc = { n: 0, inside: 0 };
+      statAcc.n += tot; statAcc.inside += ins;
+    }
+    const t = Math.max(0, P.phase === 'running' ? P.t : 0), k = repIndexAt(t);
+    const ib = statAcc.n ? (100 * statAcc.inside / statAcc.n).toFixed(0) + '%' : '—';
+    const html = `<span class="k">${T('sb.rep')}</span><span class="v">${P.phase === 'running' ? k + 1 : '—'}<small>/${tr.reps.length}</small></span>
+      <span class="k gap">${T('sb.time')}</span><span class="v">${mmss(t)}<small> / ${mmss(tr.duration)}</small></span>
+      <span class="k gap">${T('sb.inband')}</span><span class="v">${ib}</span>`;
+    if (force || html !== lastStatHtml) { $('#pr-stats').innerHTML = html; lastStatHtml = html; }
+    const bl = T(P.phase === 'running' || P.phase === 'countdown' ? 'pr.back' : 'pr.exit'), bs = $('#pr-back span');
+    if (bs.textContent !== bl) bs.textContent = bl;
+    // sector strip: finished reps coloured by in-band share, current rep fills white
+    const sec = tr.reps.map((r, i) => {
+      if (P.phase !== 'running' || t < r.t0) return '<i></i>';
+      if (t > r.t1) { const L = P.repLive[i], p = L.n ? 100 * L.inside / L.n : 100; return `<i class="${p >= 85 ? 'g' : 'y'}"></i>`; }
+      const f = Math.round(100 * (t - r.t0) / (r.t1 - r.t0));
+      return `<i><b style="width:${f}%"></b></i>`;
+    }).join('');
+    if (force || sec !== lastSecHtml) { $('#pr-sectors').innerHTML = sec; lastSecHtml = sec; }
   }
 
   /* ---------------- results ---------------- */
-  let lastRes = null, repSel = -1;
+  let lastRes = null, repSel = -1, resMode = 'time', perRep = null;
+  function perRepInBand(track, res) {
+    const out = {};
+    for (const l of track.active) {
+      const { tgt, act } = res.series[l];
+      out[l] = track.reps.map((r) => {
+        let n = 0, ins = 0;
+        for (let i = Math.max(0, Math.floor(r.t0 * res.hz)); i <= Math.min(tgt.length - 1, Math.ceil(r.t1 * res.hz)); i++) {
+          if (!scoredSample(l, tgt[i], act[i])) continue;
+          n++; if (Math.abs(act[i] - tgt[i]) <= track.tol) ins++;
+        }
+        return n ? (100 * ins) / n : 100;
+      });
+    }
+    return out;
+  }
   function finishRun() {
     P.phase = 'done';
     const res = ST.score(P.track, P.rec);
@@ -291,59 +382,146 @@
       lanes: Object.fromEntries(Object.entries(res.lanes).map(([k, v]) => [k, { acc: +v.acc.toFixed(1), smooth: +v.smooth.toFixed(1) }])) });
     store.set('history', hist.slice(0, 200));
     lastPB = { isPB, prev };
+    repSel = -1; resMode = 'time';
     show('results');
     renderResults();
   }
   let lastPB = null;
   function renderResults() {
-    const res = lastRes, { isPB, prev } = lastPB;
+    const res = lastRes, { isPB, prev } = lastPB, tr = P.track;
+    perRep = perRepInBand(tr, res);
+    const s = setLine(P.ex, P.diff, P.blind, tr);
+    $('#res-title').textContent = s.title; $('#res-diff').textContent = s.diff; $('#res-sub').textContent = s.sub;
+    const ibAll = tr.active.reduce((a, l) => a + res.lanes[l].inTol, 0) / tr.active.length;
+    $('#res-stats').innerHTML = `<span class="k">${T('sb.result')}</span><span class="v">${tr.reps.length}<small> ${T('sb.reps')}</small></span>
+      <span class="k gap">${T('sb.time')}</span><span class="v">${mmss(tr.duration)}</span>
+      <span class="k gap">${T('sb.inband')}</span><span class="v">${(ibAll * 100).toFixed(0)}%</span>`;
     $('#res-grade').textContent = res.grade;
     $('#res-score').textContent = res.overall.toFixed(1);
     const pb = $('#res-pb');
-    pb.className = isPB ? 'new' : ''; pb.textContent = isPB ? (prev ? T('res.newbest', { p: prev.score.toFixed(1) }) : T('res.first')) : T('res.best', { s: prev.score.toFixed(1) });
-    $('#res-title').textContent = `${ST.exName(P.ex)} · ${ST.diffName(P.diff)}${P.blind ? T('pr.blind') : ''}`;
+    if (isPB && prev) { pb.className = 'pb new'; pb.innerHTML = `<b>${T('res.pb')}</b><span>${T('res.newbest', { d: (res.overall - prev.score).toFixed(1), p: prev.score.toFixed(1) })}</span>`; }
+    else if (isPB) { pb.className = 'pb'; pb.innerHTML = `<span>${T('res.first')}</span>`; }
+    else { pb.className = 'pb'; pb.innerHTML = `<span>${T('res.best', { s: prev.score.toFixed(1) })} · ${T('res.behind', { d: (prev.score - res.overall).toFixed(1) })}</span>`; }
     res.tip = res.makeTip ? res.makeTip() : res.tip;
-    $('#res-tip').textContent = '💡 ' + res.tip;
-    const barCls = (v) => (v >= 85 ? 'g' : v >= 65 ? 'm' : 'b');
-    const tile = (label, value, pct, hint) => `<div class="mt${pct != null ? ' bar' : ''}"${hint ? ` title="${hint}"` : ''}><div class="mv">${value}</div><div class="ml">${label}</div>${pct != null ? `<div class="mb"><i class="${barCls(pct)}" style="width:${Math.max(2, Math.min(100, pct)).toFixed(0)}%"></i></div>` : ''}</div>`;
-    $('#res-lanes').innerHTML = P.track.active.map((l) => {
-      const L = res.lanes[l], info = ST.LANES[l];
-      return `<div class="lanecard" style="--lc:${info.color}">
-        <div class="ln"><span class="lname">${ST.laneName(l)}</span><span class="lscore">${L.score.toFixed(0)}<small>/100</small></span></div>
-        <div class="mgrid">
-          ${tile(T('res.smooth'), L.smooth.toFixed(0), L.smooth)}
-          ${tile(T('res.acc'), L.acc.toFixed(0), L.acc)}
-          ${tile(T('res.inband'), (L.inTol * 100).toFixed(0) + '%', L.inTol * 100)}
-          ${tile(T('res.bad'), `${L.bad} <small>${L.badPerRep.toFixed(1)}${T('res.perCorner')}</small>`, null)}
-          ${tile(T('res.jerkS'), '×' + L.jerkRatio.toFixed(2), null, T('res.jerk'))}
-          ${tile(T('res.rms'), (L.rms * 100).toFixed(1) + '%', null)}
-        </div></div>`;
-    }).join('');
-    const reps = $('#res-reps');
-    reps.innerHTML = '';
-    const mk = (i, lbl) => { const b = el('button', { class: 'small ghost' + (i === -1 ? ' sel' : '') }, lbl); b.onclick = () => { repSel = i; $$('#res-reps button').forEach((x) => x.classList.remove('sel')); b.classList.add('sel'); drawRes(); }; reps.appendChild(b); };
-    mk(-1, T('res.all')); P.track.reps.forEach((r, i) => mk(i, '#' + (i + 1)));
-    repSel = -1;
+    $('#res-tip').textContent = res.tip;
+    // classification table
+    const n = tr.reps.length;
+    let h = `<thead><tr><th>${T('th.channel')}</th><th>${T('th.score')}</th><th class="c-x">${T('th.smooth')}</th><th class="c-x">${T('th.acc')}</th><th>${T('th.inband')}</th>`
+      + tr.reps.map((r, i) => `<th class="r">R${i + 1}</th>`).join('') + `<th>${T('th.rev')}</th><th class="c-x">${T('th.jerk')}</th><th class="c-x">${T('th.rms')}</th></tr></thead><tbody>`;
+    for (const l of tr.active) {
+      const L = res.lanes[l], pr = perRep[l], bi = pr.indexOf(Math.max(...pr));
+      h += `<tr><td class="ln" style="color:var(--c-${l})">${ST.laneName(l)}</td><td class="big">${L.score.toFixed(0)}</td><td class="c-x">${L.smooth.toFixed(0)}</td><td class="c-x">${L.acc.toFixed(0)}</td><td>${(L.inTol * 100).toFixed(0)}%</td>`
+        + pr.map((v, j) => `<td class="r"><span class="${j === bi ? 'P' : v >= 85 ? 'G' : 'Y'}">${v.toFixed(0)}</span></td>`).join('')
+        + `<td>${L.bad}</td><td class="c-x">${L.jerkRatio.toFixed(2)}</td><td class="c-x">${(L.rms * 100).toFixed(1)}%</td></tr>`;
+    }
+    $('#res-table').innerHTML = h + '</tbody>';
+    $('#res-table').classList.toggle('many', n > 4);
+    $('#res-legend').innerHTML = `<span><i class="P"></i>${T('leg.best')}</span><span><i class="G"></i>${T('leg.good')}</span><span><i class="Y"></i>${T('leg.lost')}</span><span class="muted">${T('leg.reps', { n })}</span>`;
+    // chart controls
+    const mode = $('#res-mode'); mode.innerHTML = '';
+    [['time', T('res.mode.time')], ['overlay', T('res.mode.overlay')]].forEach(([m, lbl]) => {
+      const b = el('button', { class: m === resMode ? 'sel' : '' }, lbl);
+      b.onclick = () => { resMode = m; $$('#res-mode button').forEach((x) => x.classList.toggle('sel', x === b)); drawRes(); };
+      mode.appendChild(b);
+    });
+    const reps = $('#res-reps'); reps.innerHTML = '';
+    const mk = (i, lbl) => { const b = el('button', { class: i === repSel ? 'sel' : '' }, lbl); b.onclick = () => { repSel = i; $$('#res-reps button').forEach((x) => x.classList.remove('sel')); b.classList.add('sel'); drawRes(); }; reps.appendChild(b); };
+    mk(-1, T('res.all')); tr.reps.forEach((r, i) => mk(i, 'R' + (i + 1)));
+    $('#chart-legend').innerHTML = `<span><i class="lt"></i>${T('leg.target')}</span><span><i class="lu">${tr.active.map((l) => `<b style="background:var(--c-${l})"></b>`).join('')}</i>${T('leg.you')}</span><span><i class="lb"></i>${T('leg.bad')}</span>`;
     requestAnimationFrame(drawRes);
   }
-  function drawRes() { if (lastRes && view === 'results') ST.drawReview($('#res-canvas'), P.track, lastRes, repSel >= 0 ? P.track.reps[repSel] : null); }
-  window.addEventListener('resize', drawRes);
+  function drawRes() {
+    if (!lastRes || view !== 'results') return;
+    $('#chart-legend').classList.toggle('ov', resMode === 'overlay');
+    if (resMode === 'overlay') ST.drawOverlay($('#res-canvas'), P.track, lastRes, repSel);
+    else ST.drawReview($('#res-canvas'), P.track, lastRes, repSel >= 0 ? P.track.reps[repSel] : null);
+  }
+  window.addEventListener('resize', () => { drawRes(); if (view === 'home') $$('.drow').forEach((r) => { const ex = exById(r.dataset.ex); ST.drawPreview(r.querySelector('canvas'), ST.buildExercise(ex, settings.diff, 7)); }); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => drawRes());
   $('#res-retry').addEventListener('click', () => startExercise(P.ex.id, false));
   $('#res-home').addEventListener('click', () => show('home'));
   $('#res-next').addEventListener('click', () => { const i = ST.EXERCISES.indexOf(P.ex); startExercise(ST.EXERCISES[(i + 1) % ST.EXERCISES.length].id); });
 
-  /* ---------------- history ---------------- */
+  /* ---------------- history: progress by drill + recent runs ---------------- */
+  const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  const loc = () => (ST.lang === 'zh' ? 'zh-CN' : 'en-US');
+  function shortDate(ms) {
+    const d = new Date(ms), now = new Date();
+    const hm = d.toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit', hour12: false });
+    if (sameDay(d, now)) return T('hist.today') + ' ' + hm;
+    return d.toLocaleDateString(loc(), { month: 'short', day: 'numeric' }) + ' ' + hm;
+  }
+  function spark(vals) {
+    if (vals.length < 2) return '';
+    const W = 96, H = 24, lo = Math.min(...vals) - 2, hi = Math.max(...vals) + 2;
+    const pts = vals.map((v, i) => `${(i / (vals.length - 1) * (W - 4) + 2).toFixed(1)},${(H - 2 - (v - lo) / (hi - lo) * (H - 4)).toFixed(1)}`);
+    const last = pts[pts.length - 1].split(',');
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><polyline points="${pts.join(' ')}"/><rect x="${+last[0] - 2}" y="${+last[1] - 2}" width="4" height="4"/></svg>`;
+  }
   function renderHistory() {
     const best = store.get('best', {}), hist = store.get('history', []);
-    const rows = Object.entries(best).sort().map(([k, v]) => { const [id, d] = k.split('|'); const ex = ST.EXERCISES.find((e) => e.id === id);
-      return `<tr><td>${ex ? ST.exName(ex) : id}</td><td>${ST.diffName(d)}</td><td><b>${v.score.toFixed(1)}</b></td><td>${v.grade}</td><td class="muted">${new Date(v.date).toLocaleString()}</td></tr>`; });
-    $('#best-table').innerHTML = rows.length ? `<table class="hist"><tr><th>${T('th.exercise')}</th><th>${T('th.diff')}</th><th>${T('th.best')}</th><th>${T('th.grade')}</th><th>${T('th.date')}</th></tr>${rows.join('')}</table>` : `<p class="muted">${T('hist.empty')}</p>`;
-    const rr = hist.slice(0, 30).map((h) => { const ex = ST.EXERCISES.find((e) => e.id === h.id);
-      const lanes = Object.entries(h.lanes || {}).map(([k, v]) => `<span style="color:${ST.LANES[k].color}">${T('hist.sa', { lane: ST.laneName(k), s: v.smooth.toFixed(0), a: v.acc.toFixed(0) })}</span>`).join(' ');
-      return `<tr><td class="muted">${new Date(h.date).toLocaleString()}</td><td>${ex ? ST.exName(ex) : h.id}</td><td>${ST.diffName(h.diff)}${h.blind ? T('hist.blind') : ''}</td><td><b>${h.score.toFixed(1)}</b> ${h.grade}</td><td>${lanes}</td></tr>`; });
-    $('#recent-table').innerHTML = rr.length ? `<table class="hist"><tr><th>${T('th.time')}</th><th>${T('th.exercise')}</th><th>${T('th.diff')}</th><th>${T('th.score')}</th><th>${T('th.sa')}</th></tr>${rr.join('')}</table>` : '<p class="muted">—</p>';
+    const groups = {};
+    for (const h of hist) { const k = h.id + '|' + h.diff; (groups[k] = groups[k] || []).push(h); }
+    const keys = Array.from(new Set([...Object.keys(best), ...Object.keys(groups)]));
+    const order = (k) => { const [id, d] = k.split('|'); const i = ST.EXERCISES.findIndex((e) => e.id === id); return (i < 0 ? 999 : i) * 10 + ['easy', 'normal', 'hard', 'pro'].indexOf(d); };
+    keys.sort((a, b) => order(a) - order(b));
+    const rows = keys.map((k) => {
+      const [id, d] = k.split('|'); const ex = exById(id), g = groups[k] || [], b = best[k];
+      const bs = b ? b.score : Math.max(...g.map((x) => x.score));
+      const last = g[0];
+      const trend = g.slice(0, 8).reverse().map((x) => x.score);
+      const delta = last && g[1] ? last.score - g[1].score : null;
+      return `<tr><td class="id num c-x">${ex ? exId(ex) : esc(id)}</td><td class="nm">${ex ? esc(ST.exName(ex)) : esc(id)}</td><td class="c-x">${ST.diffName(d)}</td><td class="n c-x">${g.length || '—'}</td>
+        <td class="n strong">${bs.toFixed(1)} <i>${b ? b.grade : ''}</i></td><td class="n c-x">${last ? last.score.toFixed(1) : '—'}${delta != null ? ` <small class="${delta >= 0 ? 'G' : 'Y'}">${delta >= 0 ? '+' : '−'}${Math.abs(delta).toFixed(1)}</small>` : ''}</td>
+        <td>${spark(trend)}</td><td class="muted c-x">${shortDate(last ? last.date : b.date)}</td></tr>`;
+    });
+    $('#best-table').innerHTML = rows.length ? `<table class="tt hist"><thead><tr><th class="c-x">${T('th.id')}</th><th>${T('th.exercise')}</th><th class="c-x">${T('th.diff')}</th><th class="n c-x">${T('th.runs')}</th><th class="n">${T('th.best')}</th><th class="n c-x">${T('th.last')}</th><th>${T('th.trend')}</th><th class="c-x">${T('th.date')}</th></tr></thead><tbody>${rows.join('')}</tbody></table>` : `<p class="muted empty">${T('hist.empty')}</p>`;
+    const rr = hist.slice(0, 30).map((h) => {
+      const ex = exById(h.id);
+      const lanes = ['brake', 'steer', 'throttle'].filter((l) => h.lanes && h.lanes[l]).map((l) => `<span class="sa"><i style="color:var(--c-${l})">${T('lane.s.' + l)}</i> ${T('hist.sa', { s: h.lanes[l].smooth.toFixed(0), a: h.lanes[l].acc.toFixed(0) })}</span>`).join('');
+      return `<tr><td class="muted">${shortDate(h.date)}</td><td class="id num c-x">${ex ? exId(ex) : esc(h.id)}</td><td class="nm">${ex ? esc(ST.exName(ex)) : esc(h.id)}</td><td class="c-x">${ST.diffName(h.diff)}${h.blind ? T('hist.blind') : ''}</td><td class="n strong">${h.score.toFixed(1)} <i>${h.grade}</i></td><td class="c-x">${lanes}</td></tr>`;
+    });
+    $('#recent-table').innerHTML = rr.length ? `<table class="tt hist"><thead><tr><th>${T('th.time')}</th><th class="c-x">${T('th.id')}</th><th>${T('th.exercise')}</th><th class="c-x">${T('th.diff')}</th><th class="n">${T('th.score')}</th><th class="c-x">${T('th.sa')}</th></tr></thead><tbody>${rr.join('')}</tbody></table>` : '<p class="muted">—</p>';
+    $('#hist-clear').style.display = rows.length ? '' : 'none';
   }
   $('#hist-clear').addEventListener('click', () => { if (confirm(T('confirm.clear'))) { store.del('best'); store.del('history'); renderHistory(); } });
+
+  /* ---------------- mobile landing: looping demo replay ---------------- */
+  let demo = null;
+  function buildDemo() {
+    const ex = exById('c2'), track = ST.buildExercise(ex, 'normal', 1);
+    const rec = { t: [], brake: [], throttle: [], steer: [] }, rnd = ST.rng(7);
+    let drift = { brake: 0, throttle: 0, steer: 0 };
+    for (let t = 0; t <= track.duration; t += 1 / 60) {
+      rec.t.push(t);
+      for (const l of ['brake', 'throttle', 'steer']) {
+        drift[l] = drift[l] * 0.97 + (rnd() - 0.5) * 0.004;
+        let v = ST.Curves.sample(track, l, Math.max(0, t - 0.09)) + drift[l] + 0.012 * Math.sin(t * 2.1 + l.length);
+        v = l === 'steer' ? Math.max(-1, Math.min(1, v)) : Math.max(0, Math.min(1, v));
+        rec[l].push(v);
+      }
+    }
+    return { track, rec, t: -1.2 };
+  }
+  let demoRunning = false, demoLast = 0;
+  function startDemo() { if (!demo) demo = buildDemo(); if (!demoRunning) { demoRunning = true; demoLast = performance.now(); requestAnimationFrame(demoFrame); } }
+  function demoFrame(now) {
+    if (view !== 'landing') { demoRunning = false; return; }
+    const dt = Math.min(0.1, (now - demoLast) / 1000); demoLast = now;
+    demo.t += dt; if (demo.t > demo.track.duration) demo.t = -1.2;
+    const t = demo.t, k = Math.max(0, Math.min(demo.rec.t.length - 1, Math.round(t * 60)));
+    const part = { t: demo.rec.t.slice(0, t > 0 ? k + 1 : 0), brake: demo.rec.brake.slice(0, t > 0 ? k + 1 : 0), throttle: demo.rec.throttle.slice(0, t > 0 ? k + 1 : 0), steer: demo.rec.steer.slice(0, t > 0 ? k + 1 : 0) };
+    const values = { brake: t > 0 ? demo.rec.brake[k] : 0, throttle: t > 0 ? demo.rec.throttle[k] : 1, steer: t > 0 ? demo.rec.steer[k] : 0 };
+    ST.drawPractice($('#demo-canvas'), { track: demo.track, t, look: 2.5, blind: false, rec: part, values });
+    $('#demo-t').textContent = mmss(Math.max(0, t)) + ' / ' + mmss(demo.track.duration);
+    requestAnimationFrame(demoFrame);
+  }
+  $('#land-copy').addEventListener('click', async () => {
+    const url = 'https://jxf-simlab.app/';
+    try { if (navigator.share && NARROW) { await navigator.share({ title: 'Sim Lab', url }); return; } await navigator.clipboard.writeText(url); $('#land-copy').textContent = T('land.copied'); }
+    catch (e) { $('#land-copy').textContent = url; }
+  });
+  $('#land-browse').addEventListener('click', () => show('home'));
 
   /* ---------------- main loop ---------------- */
   let last = performance.now(), lastSlow = 0;
@@ -363,10 +541,11 @@
     else if (view === 'results' && lastRes) { renderResults(); }
   };
   ST.applyI18n();
-  show('home');
-  if (ST.store.get('bindings', null) == null && !store.get('setupSeen', false)) openBindings();
+  const landing = NARROW && !params.has('app');
+  show(landing ? 'landing' : 'home');
+  if (!landing && ST.store.get('bindings', null) == null && !store.get('setupSeen', false)) openBindings();
   requestAnimationFrame(frame);
 
   // test / automation hook
-  window.__st = { P, settings, startExercise, beginCountdown, openBindings, closeBindings, get modalOpen() { return modalOpen; }, target: (l, t) => (P.track ? ST.Curves.sample(P.track, l, t == null ? P.t : t) : 0), get view() { return view; }, get lastRes() { return lastRes; } };
+  window.__st = { P, settings, startExercise, beginCountdown, openBindings, closeBindings, show, get modalOpen() { return modalOpen; }, target: (l, t) => (P.track ? ST.Curves.sample(P.track, l, t == null ? P.t : t) : 0), get view() { return view; }, get lastRes() { return lastRes; }, get perRep() { return perRep; } };
 })();

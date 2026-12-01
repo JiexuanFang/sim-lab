@@ -28,8 +28,8 @@ Then open <http://localhost:8000> in Chrome / Edge.
 
 ## 2. Binding your wheel and pedals
 
-1. On your first visit the **Bindings** window opens automatically (reopen it any time with **🎮 Bindings** in the top bar). It shows a 5-step guide. Click **Use mouse/keyboard for now** to skip. If you start a drill that needs a channel that isn't bound yet, the window opens instead of the drill.
-2. **Press any button on the wheel (or move a pedal) first.** For privacy reasons the browser doesn't expose a device until it has seen an input. When your device appears under "Raw Gamepad Axes" on the right, it's connected.
+1. On your first visit the **Bindings** window opens automatically (reopen it any time with **Bindings** in the top bar): a 5-step wheel guide on the left, **Use mouse/keyboard for now** on the right. If you start a drill that needs a channel that isn't bound yet, the window opens instead of the drill.
+2. **Press any button on the wheel (or move a pedal) first.** For privacy reasons the browser doesn't expose a device until it has seen an input. When your device's name appears in the top bar, it's connected; for troubleshooting, expand "Troubleshooting: raw gamepad axes".
 3. For each channel (brake / throttle / steering):
    - Click **Detect**, then press the pedal **all the way** (for steering, turn the wheel **fully to one side**). It finishes after 4 s (or click **Done**). The app picks the axis that moved the most and records the start as "released" and the max as "pressed".
    - Fine-tune if needed: release the pedal and click **Set released**, press fully and click **Set fully pressed**. Wheel: centre it and click **Set center**, then **Set full left / Set full right**.
@@ -47,7 +47,7 @@ Then open <http://localhost:8000> in Chrome / Edge.
 
 ## 3. Practice
 
-Three progressive modes, each with exercises of increasing complexity (●○○○○):
+Three progressive modes, each with exercises of increasing complexity (L1–L5):
 
 | Mode | Contents |
 |---|---|
@@ -55,7 +55,7 @@ Three progressive modes, each with exercises of increasing complexity (●○○
 | **B · Brake + Steering (trail braking)** | Basic trail braking, hairpin long trail, fast sweeper light trail, late apex with steering add, random |
 | **C · Full corner** | Lift → brake → trail in → maintenance throttle at apex → feed throttle while unwinding; hairpin exit, fast corners lift/brush, esses rhythm, random lap |
 
-- The target curve scrolls right-to-left toward the yellow **NOW** line. The coloured area is the **tolerance band**; your input is the coloured trail behind.
+- The target (white line) scrolls right-to-left toward the white **NOW** line; the grey band around it is the **tolerance band**, and your input is the coloured trail behind. The timing tower on the left shows each channel's value, target and delta in large figures; when you leave the band, the delta also appears in yellow next to the marker. The strip at the top has one segment per rep (corner) and turns green or yellow as each rep finishes.
 - **Start**: click **Start**, press `Space`/`Enter`, or just **press the brake past 60%** (or any wheel button).
 - **Esc** pauses / resumes; while paused, `R` restarts and `Q` quits.
 - **Difficulty** changes curve speed, tolerance band width and suggested look-ahead.
@@ -69,12 +69,13 @@ Total = **Smoothness 55% + Accuracy 45%** (smoothness is the point).
 
 - **Accuracy**: RMS error + percentage of time inside the tolerance band.
 - **Smoothness**:
-  - **Bad reversals**: while the target moves monotonically (e.g. steadily releasing the brake), your input changes direction (release, re-apply). Each target turning point allows one matching turn; the rest are extra corrections, marked with red dots on the replay chart.
+  - **Bad reversals**: while the target moves monotonically (e.g. steadily releasing the brake), your input changes direction (release, re-apply). Each target turning point allows one matching turn; the rest are extra corrections, marked with yellow rings on the replay chart.
   - **Jerk ratio**: RMS of the second derivative of your input ("foot/hand acceleration") vs. the target's. 1 = as smooth as the target.
   - Smoothness is gated by accuracy: not moving at all has no jitter, but won't score well.
 - Grades: S ≥ 92 · A ≥ 85 · B ≥ 75 · C ≥ 62 · D ≥ 50 · F.
-- The results page has a "Target vs Actual" replay; zoom into each corner (#1, #2 …).
-- Best score per exercise × difficulty and the last 200 runs are stored in your browser (**History**).
+- The results page reads like a timing-screen classification: score, smoothness and accuracy per channel, plus the share of each rep (R1, R2 …) inside the band (purple = best rep, green ≥ 85%, yellow < 85%). The replay below zooms into each rep, or switch to **Overlay reps** to stack every rep from its start and compare consistency. Press Enter to retry.
+- Best score per exercise × difficulty and the last 200 runs are stored in your browser (**History**: best, last and trend per drill, plus recent runs). The top of the Practice tab offers **Continue / Next**; press Enter to start.
+- On a phone the site opens on a short landing page with a demo replay and an "open on your computer" link; **Browse drills here** enters the app (`?app=1` skips the landing page).
 
 ---
 
@@ -100,13 +101,15 @@ Leaderboards / accounts / cross-device sync would need a small backend later; fo
 
 ```
 index.html        page
-style.css         styles (dark, 1080p – 3440x1440)
+tokens.css        design tokens (colour, type, spacing, chart); rules in DESIGN.md
+style.css         styles (Timing Screen, 390px phones – 3440x1440)
+fonts/            self-hosted fonts: Barlow / Barlow Condensed + Chinese subset (built by fonts/build_cjk.py)
 js/util.js        helpers, localStorage, RNG
 js/i18n.js        language dictionary (en + zh) and EN/中文 toggle
 js/input.js       gamepad binding / auto-detect / calibration / mouse+keyboard fallback
 js/curves.js      target curve engine (keyframes + cosine/exponential easing + Gaussian smoothing)
 js/exercises.js   exercise library and random corner generators
 js/scoring.js     scoring (RMS, time in band, bad reversals, jerk)
-js/render.js      canvas drawing (practice view, replay chart, card previews)
+js/render.js      canvas drawing (practice view + timing tower, replay chart, rep overlay, previews)
 js/app.js         UI logic and practice state machine
 ```

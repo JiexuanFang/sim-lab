@@ -34,9 +34,9 @@
     del(k) { try { localStorage.removeItem('smoothtrainer.' + k); } catch (e) {} },
   };
   ST.LANES = {
-    brake: { key: 'brake', color: '#ff4d5e', signed: false },
-    throttle: { key: 'throttle', color: '#3ddc84', signed: false },
-    steer: { key: 'steer', color: '#4da3ff', signed: true },
+    brake: { key: 'brake', color: '#ff3b30', signed: false },
+    throttle: { key: 'throttle', color: '#2ed06e', signed: false },
+    steer: { key: 'steer', color: '#4fb0ff', signed: true },
   };
   ST.fmt = (v, d = 0) => (v == null || isNaN(v) ? '—' : Number(v).toFixed(d));
 })();

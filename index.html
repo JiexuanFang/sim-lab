@@ -3,82 +3,130 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
 <title>Sim Lab</title>
 <link rel="icon" href="data:,">
+<link rel="preload" href="fonts/barlow-condensed-f60870fc.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header id="topbar">
-  <div class="brand">Sim <span>Lab</span> <small data-i18n="brand.sub"></small></div>
-  <nav>
+<header id="topbar" class="sbar">
+  <button class="brand seg" id="brand" aria-label="Sim Lab"><i class="mark"></i><span class="wm">SIM LAB</span></button>
+  <div class="seg sub"><span data-i18n="brand.sub"></span></div>
+  <nav class="seg navs">
     <button data-nav="home" class="nav active" data-i18n="nav.home"></button>
     <button data-nav="history" class="nav" data-i18n="nav.history"></button>
   </nav>
-  <div id="devstatus" class="devstatus"></div>
-  <button id="open-bind" class="ghost bindbtn">🎮 <span data-i18n="nav.bind"></span></button>
-  <div class="langsw" role="group" aria-label="Language"><button data-lang="en">EN</button><button data-lang="zh">中文</button></div>
+  <div class="sp"></div>
+  <div id="devstatus" class="seg devstatus"></div>
+  <div class="seg tools">
+    <button id="open-bind" class="ghost bindbtn" data-i18n="nav.bind"></button>
+    <div class="langsw" role="group" aria-label="Language"><button data-lang="en">EN</button><button data-lang="zh">中文</button></div>
+  </div>
 </header>
 
-<!-- HOME / exercise picker -->
-<section id="view-home" class="view active">
-  <div class="settings-bar">
-    <label><span data-i18n="set.diff"></span>
-      <select id="set-diff">
-        <option value="easy" data-i18n="diff.easy"></option>
-        <option value="normal" selected data-i18n="diff.normal"></option>
-        <option value="hard" data-i18n="diff.hard"></option>
-        <option value="pro" data-i18n="diff.pro"></option>
-      </select>
-    </label>
-    <label><span data-i18n="set.look"></span> <input id="set-look" type="range" min="0.8" max="5" step="0.1" value="2.5"> <span id="set-look-v">2.5s</span></label>
-    <label class="chk"><input id="set-blind" type="checkbox"> <span data-i18n="set.blind"></span></label>
-    <label class="chk"><input id="set-pedalstart" type="checkbox" checked> <span data-i18n="set.pedalstart"></span></label>
+<!-- MOBILE LANDING -->
+<section id="view-landing" class="view">
+  <div class="land">
+    <p class="k" data-i18n="land.kicker"></p>
+    <h1 data-i18n="land.h"></h1>
+    <p class="lead" data-i18n="land.p"></p>
+    <div class="demo">
+      <div class="demo-head"><span data-i18n="land.demo"></span><span id="demo-t" class="num"></span></div>
+      <div class="canvas-wrap demo-cv"><canvas id="demo-canvas"></canvas></div>
+    </div>
+    <dl class="facts">
+      <div><dt class="num">17</dt><dd data-i18n="land.f1"></dd></div>
+      <div><dt class="num">3</dt><dd data-i18n="land.f2"></dd></div>
+      <div><dt class="num">55%</dt><dd data-i18n="land.f3"></dd></div>
+    </dl>
+    <div class="land-open">
+      <p data-i18n="land.open"></p>
+      <div class="url num">jxf-simlab.app</div>
+      <div class="acts">
+        <button id="land-copy" class="primary" data-i18n="land.copy"></button>
+        <button id="land-browse" class="ghost" data-i18n="land.browse"></button>
+      </div>
+    </div>
   </div>
-  <p class="diffnote" id="diffnote"></p>
+</section>
+
+<!-- HOME / drill picker -->
+<section id="view-home" class="view active">
+  <div id="home-continue" class="cont"></div>
+  <div class="session">
+    <div class="sg">
+      <span class="k" data-i18n="set.diff"></span>
+      <div id="set-diff" class="segctl" role="group">
+        <button data-diff="easy" data-i18n="diff.easy"></button><button data-diff="normal" data-i18n="diff.normal"></button><button data-diff="hard" data-i18n="diff.hard"></button><button data-diff="pro" data-i18n="diff.pro"></button>
+      </div>
+    </div>
+    <label class="sg"><span class="k" data-i18n="set.look"></span><input id="set-look" type="range" min="0.8" max="5" step="0.1" value="2.5"><span id="set-look-v" class="num v">2.5s</span></label>
+    <label class="sg chk"><input id="set-blind" type="checkbox"><span data-i18n="set.blind"></span></label>
+    <label class="sg chk"><input id="set-pedalstart" type="checkbox" checked><span data-i18n="set.pedalstart"></span></label>
+    <p class="diffnote" id="diffnote"></p>
+  </div>
   <div id="modes"></div>
 </section>
 
 <!-- HISTORY -->
 <section id="view-history" class="view">
-  <h2 data-i18n="hist.best.h"></h2>
-  <div id="best-table"></div>
-  <h2 data-i18n="hist.recent.h"></h2>
-  <div id="recent-table"></div>
+  <h2 class="sh" data-i18n="hist.prog.h"></h2>
+  <div id="best-table" class="tblwrap"></div>
+  <h2 class="sh" data-i18n="hist.recent.h"></h2>
+  <div id="recent-table" class="tblwrap"></div>
   <button id="hist-clear" class="ghost danger" data-i18n="hist.clear"></button>
 </section>
 
 <!-- PRACTICE -->
 <section id="view-practice" class="view">
-  <div class="practice-head">
-    <div><b id="pr-title"></b> <span id="pr-sub" class="muted"></span></div>
-    <div class="pr-stats" id="pr-stats"></div>
-    <div><button id="pr-back" class="ghost" data-i18n="pr.back"></button></div>
+  <div class="sbar runbar">
+    <div class="brand seg"><i class="mark"></i><span class="wm">SIM LAB</span></div>
+    <div class="seg"><span class="k" data-i18n="sb.drill"></span><span class="v" id="pr-title"></span></div>
+    <div class="seg" id="pr-stats"></div>
+    <div class="sp"></div>
+    <div class="seg opt"><span class="k" id="pr-diff"></span><span class="v sm" id="pr-sub"></span></div>
+    <div class="seg"><button id="pr-back" class="ghost"><span></span><kbd>Esc</kbd></button></div>
   </div>
-  <div class="canvas-wrap"><canvas id="pr-canvas"></canvas>
+  <div class="sectors" id="pr-sectors"></div>
+  <div class="canvas-wrap live"><canvas id="pr-canvas"></canvas>
     <div id="pr-overlay" class="overlay"></div>
   </div>
 </section>
 
 <!-- RESULTS -->
 <section id="view-results" class="view">
-  <div class="res-head">
-    <div class="grade" id="res-grade">A</div>
-    <div>
-      <div class="res-score"><span id="res-score">0</span><small>/100</small> <span id="res-pb"></span></div>
-      <div id="res-title" class="muted"></div>
+  <div class="sbar runbar">
+    <button class="brand seg" id="res-brand" aria-label="Sim Lab"><i class="mark"></i><span class="wm">SIM LAB</span></button>
+    <div class="seg"><span class="k" data-i18n="sb.drill"></span><span class="v" id="res-title"></span></div>
+    <div class="seg" id="res-stats"></div>
+    <div class="sp"></div>
+    <div class="seg opt"><span class="k" id="res-diff"></span><span class="v sm" id="res-sub"></span></div>
+  </div>
+  <div class="res-top">
+    <div class="hero">
+      <div class="g"><div class="grade" id="res-grade">A</div><div class="res-score"><span id="res-score">0</span><small>/100</small></div></div>
+      <div id="res-pb" class="pb"></div>
       <div id="res-tip" class="tip"></div>
+      <div class="acts strip">
+        <button id="res-retry" class="primary"><span data-i18n="res.retry"></span><kbd>Enter</kbd></button>
+        <button id="res-next" class="ghost" data-i18n="res.next"></button>
+        <button id="res-home" class="ghost"><span data-i18n="res.home"></span><kbd>Esc</kbd></button>
+      </div>
     </div>
-    <div class="res-actions">
-      <button id="res-retry" data-i18n="res.retry"></button>
-      <button id="res-next" class="ghost" data-i18n="res.next"></button>
-      <button id="res-home" class="ghost" data-i18n="res.home"></button>
+    <div class="cls">
+      <div class="tblwrap"><table id="res-table" class="tt"></table></div>
+      <div class="legend" id="res-legend"></div>
     </div>
   </div>
-  <div id="res-lanes" class="res-lanes"></div>
   <div class="res-chart-head">
-    <span data-i18n="res.chart"></span>
-    <span id="res-reps"></span>
-    <span class="legend"><i class="lg-t"></i><span data-i18n="leg.target"></span> <i class="lg-u"></i><span data-i18n="leg.you"></span> <i class="lg-r"></i><span data-i18n="leg.bad"></span></span>
+    <span class="k" data-i18n="res.chart"></span>
+    <div id="res-mode" class="segctl sm"></div>
+    <div id="res-reps" class="segctl sm"></div>
+    <span class="sp"></span>
+    <span class="legend" id="chart-legend"></span>
   </div>
   <div class="canvas-wrap res"><canvas id="res-canvas"></canvas></div>
 </section>
@@ -89,17 +137,25 @@
     <div class="modal-head">
       <h2 id="bind-title" data-i18n="bind.h"></h2>
       <div class="modal-tools"><div class="langsw" role="group" aria-label="Language"><button data-lang="en">EN</button><button data-lang="zh">中文</button></div>
-<button id="bind-close" class="ghost small" aria-label="Close">✕</button></div>
+        <button id="bind-close" class="ghost icon" aria-label="Close">×</button></div>
     </div>
     <div id="bind-need" class="bind-need hidden"></div>
-    <ol id="bind-steps" class="bind-steps"></ol>
-    <div class="bind-grid">
-      <div class="bind-left">
-        <p class="hint" data-i18n-html="bind.hint"></p>
-        <div id="bind-rows"></div>
+    <div class="paths">
+      <div class="path">
+        <h3 data-i18n="bind.wheel.h"></h3>
+        <ol id="bind-steps" class="bind-steps"></ol>
       </div>
-      <div class="bind-right">
-        <h3 data-i18n="bind.raw.h"></h3>
+      <div class="path alt">
+        <h3 data-i18n="bind.nowheel.h"></h3>
+        <p class="muted" data-i18n="bind.nowheel.p"></p>
+        <button id="bind-reset" class="ghost" data-i18n="bind.skip"></button>
+      </div>
+    </div>
+    <p class="hint" data-i18n-html="bind.hint"></p>
+    <div id="bind-rows"></div>
+    <details class="raw">
+      <summary data-i18n="bind.raw.h"></summary>
+      <div class="raw-grid">
         <div id="rawpanel"></div>
         <div class="fallback-help">
           <h3 data-i18n="bind.fb.h"></h3>
@@ -110,11 +166,10 @@
           </ul>
         </div>
       </div>
-    </div>
+    </details>
     <div class="modal-foot">
-      <button id="bind-reset" class="ghost" data-i18n="bind.skip"></button>
       <span class="muted" data-i18n="bind.saved"></span>
-      <button id="bind-done" data-i18n="bind.finish"></button>
+      <button id="bind-done" class="primary" data-i18n="bind.finish"></button>
     </div>
   </div>
 </div>
